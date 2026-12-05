@@ -5,24 +5,57 @@ import Combine
 class CategoryStore: ObservableObject {
 
     @Published var categories: [Category] = [] {
-        didSet { persist(categories, key: "ktCategories") }
+        didSet { persist(categories, key: categoriesKey) }
     }
 
     @Published var history: [HistoryItem] = [] {
-        didSet { persist(history, key: "ktHistory") }
+        didSet { persist(history, key: historyKey) }
     }
 
-    private let maxHistory = 30
+    @Published var selectedCategoryID: UUID? {
+        didSet {
+            if let id = selectedCategoryID {
+                UserDefaults.standard.set(id.uuidString, forKey: selectedKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: selectedKey)
+            }
+        }
+    }
+
+    private let categoriesKey = "ktCategories"
+    private let historyKey    = "ktHistory"
+    private let selectedKey   = "ktSelectedCategoryID"
+    private let maxHistory    = 30
+
+    var selectedCategory: Category? {
+        if let id = selectedCategoryID, let match = categories.first(where: { $0.id == id }) {
+            return match
+        }
+        return categories.first
+    }
 
     init() {
-        categories = load([Category].self,  from: "ktCategories") ?? []
-        history    = load([HistoryItem].self, from: "ktHistory")    ?? []
+        if let saved = load([Category].self, from: categoriesKey) {
+            categories = saved
+        } else {
+            categories = Category.defaults
+        }
+        history = load([HistoryItem].self, from: historyKey) ?? []
+
+        if let rawID = UserDefaults.standard.string(forKey: selectedKey),
+           let uuid = UUID(uuidString: rawID),
+           categories.contains(where: { $0.id == uuid }) {
+            selectedCategoryID = uuid
+        } else {
+            selectedCategoryID = categories.first?.id
+        }
     }
 
     // MARK: - Category CRUD
 
     func add(_ category: Category) {
         categories.append(category)
+        selectedCategoryID = category.id
     }
 
     func update(_ category: Category) {
@@ -32,10 +65,23 @@ class CategoryStore: ObservableObject {
 
     func delete(at offsets: IndexSet) {
         categories.remove(atOffsets: offsets)
+        syncSelection()
     }
 
     func delete(_ category: Category) {
         categories.removeAll { $0.id == category.id }
+        syncSelection()
+    }
+
+    func select(_ category: Category?) {
+        selectedCategoryID = category?.id
+    }
+
+    private func syncSelection() {
+        if let id = selectedCategoryID, categories.contains(where: { $0.id == id }) {
+            return
+        }
+        selectedCategoryID = categories.first?.id
     }
 
     // MARK: - History
@@ -54,6 +100,12 @@ class CategoryStore: ObservableObject {
 
     func clearHistory() {
         history.removeAll()
+    }
+
+    func resetAll() {
+        categories = Category.defaults
+        history = []
+        selectedCategoryID = categories.first?.id
     }
 
     // MARK: - Persistence

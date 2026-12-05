@@ -3,32 +3,24 @@ import Observation
 import AuthenticationServices
 
 enum AuthState {
-    case unknown
     case signedIn(userID: String, name: String?)
     case guest
 }
 
 @Observable
 class AuthManager {
-    var authState: AuthState = .unknown
+    var authState: AuthState = .guest
 
     private let userIDKey = "appleUserID"
     private let userNameKey = "appleUserName"
-    private let isGuestKey = "isGuest"
 
     init() {
         restore()
     }
 
-    // MARK: - Restore
-
     private func restore() {
-        if UserDefaults.standard.bool(forKey: isGuestKey) {
-            authState = .guest
-            return
-        }
         guard let userID = UserDefaults.standard.string(forKey: userIDKey) else {
-            authState = .unknown
+            authState = .guest
             return
         }
         let provider = ASAuthorizationAppleIDProvider()
@@ -39,13 +31,11 @@ class AuthManager {
                     let name = UserDefaults.standard.string(forKey: self?.userNameKey ?? "")
                     self?.authState = .signedIn(userID: userID, name: name)
                 default:
-                    self?.authState = .unknown
+                    self?.authState = .guest
                 }
             }
         }
     }
-
-    // MARK: - Sign In with Apple
 
     func handleSignIn(result: Result<ASAuthorization, Error>) {
         switch result {
@@ -59,8 +49,6 @@ class AuthManager {
 
             UserDefaults.standard.set(userID, forKey: userIDKey)
             if let name { UserDefaults.standard.set(name, forKey: userNameKey) }
-            UserDefaults.standard.set(false, forKey: isGuestKey)
-
             authState = .signedIn(userID: userID, name: name)
 
         case .failure:
@@ -68,30 +56,16 @@ class AuthManager {
         }
     }
 
-    // MARK: - Guest
-
-    func continueAsGuest() {
-        UserDefaults.standard.set(true, forKey: isGuestKey)
-        authState = .guest
-    }
-
-    // MARK: - Sign Out
-
     func signOut() {
         UserDefaults.standard.removeObject(forKey: userIDKey)
         UserDefaults.standard.removeObject(forKey: userNameKey)
-        UserDefaults.standard.set(false, forKey: isGuestKey)
-        authState = .unknown
+        authState = .guest
     }
 
-    // MARK: - Delete Account
-
-    func deleteAccount() {
+    func deleteAccount(clearing store: CategoryStore) {
         UserDefaults.standard.removeObject(forKey: userIDKey)
         UserDefaults.standard.removeObject(forKey: userNameKey)
-        UserDefaults.standard.set(false, forKey: isGuestKey)
-        UserDefaults.standard.removeObject(forKey: "ktCategories")
-        UserDefaults.standard.removeObject(forKey: "ktHistory")
-        authState = .unknown
+        store.resetAll()
+        authState = .guest
     }
 }

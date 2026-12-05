@@ -2,158 +2,239 @@ import SwiftUI
 
 struct ConvertView: View {
     @EnvironmentObject var store: CategoryStore
+    let onQuickAddCategory: () -> Void
+    let onOpenContacts: () -> Void
 
     @State private var nameInputs: [String] = [""]
-    @State private var selectedCategory: Category? = nil
     @State private var copied: Bool = false
-    @State private var hintPulse: Bool = false
-    @FocusState private var focusedNameIndex: Int?
+    @FocusState private var focusedIndex: Int?
 
-    private var result: String? {
+    private var selectedCategory: Category? {
+        store.selectedCategory
+    }
+
+    private var slotCount: Int {
+        selectedCategory?.nameCount ?? 1
+    }
+
+    private var formattedResult: String? {
         guard let cat = selectedCategory else { return nil }
         let trimmed = nameInputs.prefix(cat.nameCount).map { $0.trimmingCharacters(in: .whitespaces) }
         guard !(trimmed.first?.isEmpty ?? true) else { return nil }
         return cat.apply(to: Array(trimmed))
     }
 
+    private var activeColor: Color {
+        selectedCategory?.color ?? NametagPalette.accent
+    }
+
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 20) {
+        VStack(spacing: 22) {
+            // 1. Soft Pastel Category Strip (Proximity + Similarity)
+            categoryStrip
 
-                    // ── 헤더 ──────────────────────────────────
-                    HStack(spacing: 12) {
-                        LogoView(size: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Nametag")
-                                .font(.title2).fontWeight(.bold)
-                            Text("Smart name formatting")
-                                .font(.caption).foregroundColor(.secondary)
+            // 2. Clean Name Input(s)
+            VStack(spacing: 10) {
+                ForEach(0..<slotCount, id: \.self) { index in
+                    inputField(index: index)
+                }
+            }
+
+            // 3. Live Result Preview (Figure-Ground)
+            resultPreview
+
+            // 4. Single Clear Primary Copy Action + Contacts Batch Action
+            VStack(spacing: 10) {
+                copyButton
+                contactsBatchButton
+            }
+        }
+        .padding(24)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(NametagPalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(NametagPalette.border, lineWidth: 1)
+                )
+                .shadow(color: Color(hex: "7C6B4B").opacity(0.08), radius: 26, y: 12)
+        )
+        .onTapGesture { focusedIndex = nil }
+        .onChange(of: store.selectedCategoryID) { _, _ in
+            syncSlotCount()
+            copied = false
+        }
+        .onAppear {
+            syncSlotCount()
+        }
+    }
+
+    private var categoryStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(store.categories) { cat in
+                    CategoryChip(
+                        category: cat,
+                        isSelected: selectedCategory?.id == cat.id
+                    ) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            store.select(cat)
+                            copied = false
                         }
-                        Spacer()
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
-                    .padding(.top, 8)
+                }
 
-                    // ── 입력 카드 ─────────────────────────────
-                    VStack(spacing: 16) {
+                Button(action: onQuickAddCategory) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(NametagPalette.inkSecondary)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            Circle()
+                                .fill(NametagPalette.softField)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("카테고리 추가")
+            }
+            .padding(.horizontal, 2)
+        }
+    }
 
-                        // 이름 입력 (카테고리 nameCount에 따라 동적 생성)
-                        let count = selectedCategory?.nameCount ?? 1
-                        ForEach(0..<count, id: \.self) { i in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Label(
-                                    count > 1 ? "이름 \(i + 1)" : "이름 입력",
-                                    systemImage: "person"
-                                )
-                                .font(.caption).fontWeight(.semibold)
-                                .foregroundColor(.secondary)
+    private func inputField(index: Int) -> some View {
+        let binding = nameInputBinding(for: index)
+        return HStack(spacing: 10) {
+            TextField(
+                slotCount > 1 ? "이름 \(index + 1)" : "이름 입력",
+                text: binding
+            )
+            .focused($focusedIndex, equals: index)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(NametagPalette.inkPrimary)
+            .submitLabel(index < slotCount - 1 ? .next : .done)
+            .onSubmit {
+                if index < slotCount - 1 {
+                    focusedIndex = index + 1
+                } else {
+                    focusedIndex = nil
+                    if formattedResult != nil { copyResult() }
+                }
+            }
 
-                                TextField(
-                                    i == 0 ? "예: 홍길동" : "예: 닉네임",
-                                    text: nameInputBinding(for: i)
-                                )
-                                .focused($focusedNameIndex, equals: i)
-                                .font(.body)
-                                .padding(12)
-                                .background(Color(.systemGray6))
-                                .cornerRadius(10)
-                            }
-                        }
+            if !binding.wrappedValue.isEmpty {
+                Button {
+                    binding.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(NametagPalette.inkMuted)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("입력 지우기")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 54)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(NametagPalette.softField)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(
+                            focusedIndex == index ? activeColor.opacity(0.85) : Color.clear,
+                            lineWidth: 1.5
+                        )
+                )
+        )
+    }
 
-                        // 카테고리 선택
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Label("카테고리 선택", systemImage: "folder")
-                                    .font(.caption).fontWeight(.semibold)
-                                    .foregroundColor(.secondary)
+    private var resultPreview: some View {
+        VStack(spacing: 4) {
+            if let text = formattedResult {
+                Text(text)
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundStyle(NametagPalette.inkPrimary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                Text(selectedCategory?.format ?? "카테고리를 추가해 주세요")
+                    .font(.system(size: 17, weight: .medium, design: .rounded))
+                    .foregroundStyle(NametagPalette.inkMuted)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 74)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(
+                    copied
+                        ? NametagPalette.mintSoft
+                        : (formattedResult != nil ? activeColor.opacity(0.20) : NametagPalette.softField.opacity(0.65))
+                )
+        )
+        .animation(.easeInOut(duration: 0.2), value: formattedResult)
+        .animation(.easeInOut(duration: 0.2), value: copied)
+    }
 
-                                if !(nameInputs.first?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) && selectedCategory == nil && !store.categories.isEmpty {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "arrow.down")
-                                            .font(.caption2).fontWeight(.bold)
-                                        Text("아래 카테고리 중 선택해주세요")
-                                            .font(.caption2).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(.black)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color(hex: "FEE500"))
-                                    .cornerRadius(8)
-                                    .scaleEffect(hintPulse ? 1.05 : 1.0)
-                                    .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: hintPulse)
-                                    .onAppear { hintPulse = true }
-                                    .onDisappear { hintPulse = false }
-                                    .transition(.opacity.combined(with: .scale))
-                                }
-                            }
-
-                            if store.categories.isEmpty {
-                                Text("카테고리 탭에서 먼저 추가해주세요 →")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(12)
-                                    .background(Color(.systemGray6))
-                                    .cornerRadius(10)
-                            } else {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(store.categories) { cat in
-                                            CategoryChip(
-                                                category: cat,
-                                                isSelected: selectedCategory?.id == cat.id
-                                            )
-                                            .onTapGesture {
-                                                withAnimation(.spring(response: 0.3)) {
-                                                    if selectedCategory?.id == cat.id {
-                                                        selectedCategory = nil
-                                                    } else {
-                                                        selectedCategory = cat
-                                                    }
-                                                    copied = false
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .padding(.horizontal, 1)
-                                }
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .background(Color(.systemBackground))
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
-
-                    // ── 결과 카드 ─────────────────────────────
-                    ResultCard(
-                        result: result,
-                        copied: copied,
-                        onCopy: copyResult
+    private var copyButton: some View {
+        let isReady = formattedResult != nil
+        return Button(action: copyResult) {
+            HStack(spacing: 8) {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 16, weight: .semibold))
+                Text(copied ? "복사됨" : "복사")
+                    .font(.system(size: 16.5, weight: .bold))
+            }
+            .foregroundStyle(copied ? NametagPalette.mintDeep : (isReady ? NametagPalette.inkPrimary : NametagPalette.inkMuted))
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background(
+                Capsule()
+                    .fill(
+                        copied
+                            ? NametagPalette.mint.opacity(0.45)
+                            : (isReady ? activeColor.opacity(0.65) : NametagPalette.softField)
                     )
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isReady)
+        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: copied)
+        .animation(.easeInOut(duration: 0.2), value: isReady)
+    }
 
-                    // ── 최근 변환 ─────────────────────────────
-                    if !store.history.isEmpty {
-                        HistorySection()
-                    }
+    private var contactsBatchButton: some View {
+        Button(action: onOpenContacts) {
+            HStack(spacing: 7) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text("연락처 자동 정리 추천")
+                    .font(.system(size: 14.5, weight: .semibold))
+            }
+            .foregroundStyle(NametagPalette.inkPrimary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(
+                Capsule()
+                    .fill(NametagPalette.accentSoft)
+                    .overlay(Capsule().stroke(NametagPalette.accent.opacity(0.6), lineWidth: 1))
+            )
+        }
+        .buttonStyle(.plain)
+    }
 
-                    Spacer(minLength: 40)
-                }
-                .padding(.horizontal, 16)
-            }
-            .navigationTitle("")
-            .navigationBarHidden(true)
-            .background(Color(.systemGroupedBackground))
-            .onTapGesture { focusedNameIndex = nil }
-            .onChange(of: selectedCategory) { newCat in
-                let count = newCat?.nameCount ?? 1
-                if nameInputs.count < count {
-                    nameInputs.append(contentsOf: Array(repeating: "", count: count - nameInputs.count))
-                } else if nameInputs.count > count {
-                    nameInputs = Array(nameInputs.prefix(count))
-                }
-                copied = false
-            }
+    private func syncSlotCount() {
+        let count = slotCount
+        if nameInputs.count < count {
+            nameInputs.append(contentsOf: Array(repeating: "", count: count - nameInputs.count))
+        } else if nameInputs.count > count {
+            nameInputs = Array(nameInputs.prefix(count))
         }
     }
 
@@ -169,19 +250,21 @@ struct ConvertView: View {
     }
 
     private func copyResult() {
-        guard let text = result else { return }
+        guard let text = formattedResult else { return }
         UIPasteboard.general.string = text
         store.addHistory(
-            result:       text,
-            originalName: nameInputs.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " / "),
+            result: text,
+            originalName: nameInputs
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " / "),
             categoryName: selectedCategory?.name ?? ""
         )
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         withAnimation { copied = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             withAnimation { copied = false }
         }
-        // 햅틱 피드백
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 }
 
@@ -190,119 +273,80 @@ struct ConvertView: View {
 struct CategoryChip: View {
     let category: Category
     let isSelected: Bool
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(category.color)
-                .frame(width: 8, height: 8)
-            Text(category.name)
-                .font(.subheadline).fontWeight(isSelected ? .bold : .regular)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(
-            isSelected
-                ? Color(hex: "FEE500")
-                : Color(.systemGray6)
-        )
-        .foregroundColor(isSelected ? .black : .primary)
-        .cornerRadius(20)
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(isSelected ? Color(hex: "FEE500") : Color.clear, lineWidth: 2)
-        )
-        .scaleEffect(isSelected ? 1.02 : 1.0)
-    }
-}
-
-// MARK: - ResultCard
-
-struct ResultCard: View {
-    let result: String?
-    let copied: Bool
-    let onCopy: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                if let text = result {
-                    Text(text)
-                        .font(.title3).fontWeight(.bold)
-                        .foregroundColor(.primary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text("이름과 카테고리를 선택하면\n여기에 표시됩니다")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if result != nil {
-                    Button(action: onCopy) {
-                        HStack(spacing: 6) {
-                            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            Text(copied ? "복사됨!" : "복사")
-                        }
-                        .font(.subheadline).fontWeight(.semibold)
-                        .foregroundColor(copied ? .white : .black)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(copied ? Color.green : Color(hex: "FEE500"))
-                        .cornerRadius(10)
-                    }
-                    .buttonStyle(.plain)
-                    .animation(.spring(response: 0.3), value: copied)
-                }
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(category.color)
+                    .frame(width: 8, height: 8)
+                Text(category.name)
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
             }
+            .foregroundStyle(isSelected ? NametagPalette.inkPrimary : NametagPalette.inkSecondary)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(
+                Capsule()
+                    .fill(isSelected ? category.softTint : NametagPalette.softField)
+                    .overlay(
+                        Capsule()
+                            .stroke(isSelected ? category.color.opacity(0.85) : Color.clear, lineWidth: 1.5)
+                    )
+            )
         }
-        .padding(16)
-        .background(
-            result != nil
-                ? Color(hex: "FEE500").opacity(0.15)
-                : Color(.systemBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(
-                    result != nil ? Color(hex: "FEE500") : Color(.systemGray5),
-                    lineWidth: result != nil ? 2 : 1
-                )
-        )
-        .cornerRadius(16)
-        .animation(.spring(response: 0.35), value: result)
+        .buttonStyle(.plain)
     }
 }
 
-// MARK: - HistorySection
+// MARK: - HistorySheetView (Secondary Action from Top-Right)
 
-struct HistorySection: View {
+struct HistorySheetView: View {
     @EnvironmentObject var store: CategoryStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("최근 변환")
-                    .font(.headline)
-                Spacer()
-                Button("전체 삭제") {
-                    store.clearHistory()
+        NavigationStack {
+            Group {
+                if store.history.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 28, weight: .light))
+                            .foregroundStyle(NametagPalette.inkMuted)
+                        Text("최근 기록 없음")
+                            .font(.system(size: 14))
+                            .foregroundStyle(NametagPalette.inkMuted)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        ForEach(store.history) { item in
+                            HistoryRow(item: item)
+                                .listRowBackground(NametagPalette.surface)
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .listStyle(.insetGrouped)
                 }
-                .font(.caption).foregroundColor(.red)
             }
-
-            VStack(spacing: 0) {
-                ForEach(store.history.prefix(10)) { item in
-                    HistoryRow(item: item)
-                    if item.id != store.history.prefix(10).last?.id {
-                        Divider().padding(.horizontal, 16)
+            .background(NametagPalette.canvas.ignoresSafeArea())
+            .navigationTitle("최근 기록")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !store.history.isEmpty {
+                        Button("지우기") {
+                            store.clearHistory()
+                        }
+                        .foregroundStyle(NametagPalette.rose)
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("닫기") { dismiss() }
+                        .foregroundStyle(NametagPalette.inkPrimary)
+                }
             }
-            .background(Color(.systemBackground))
-            .cornerRadius(16)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
         }
     }
 }
@@ -312,14 +356,19 @@ struct HistoryRow: View {
     @State private var copied = false
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.result)
-                    .font(.subheadline).fontWeight(.semibold)
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(NametagPalette.inkPrimary)
                 Text("\(item.categoryName) · \(item.timeString)")
-                    .font(.caption).foregroundColor(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(NametagPalette.inkMuted)
+                    .monospacedDigit()
             }
+
             Spacer()
+
             Button {
                 UIPasteboard.general.string = item.result
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -329,21 +378,24 @@ struct HistoryRow: View {
                 }
             } label: {
                 Text(copied ? "✓" : "복사")
-                    .font(.caption).fontWeight(.semibold)
-                    .foregroundColor(copied ? .green : .secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(.systemGray6))
-                    .cornerRadius(7)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(copied ? NametagPalette.mintDeep : NametagPalette.inkSecondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(
+                        Capsule()
+                            .fill(copied ? NametagPalette.mintSoft : NametagPalette.softField)
+                    )
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 4)
     }
 }
 
 #Preview {
-    ConvertView()
+    ConvertView(onQuickAddCategory: {}, onOpenContacts: {})
         .environmentObject(CategoryStore())
+        .padding()
+        .background(NametagPalette.canvas)
 }

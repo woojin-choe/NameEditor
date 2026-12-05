@@ -1,9 +1,11 @@
 import SwiftUI
+import AuthenticationServices
 
 struct SettingsView: View {
     @Environment(AuthManager.self) private var authManager
     @EnvironmentObject var store: CategoryStore
-    @State private var showDeleteConfirm = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var showResetConfirm = false
 
     private var userName: String? {
         if case .signedIn(_, let name) = authManager.authState { return name }
@@ -16,75 +18,85 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
-                // ── 계정 정보 ─────────────────────────────
-                Section {
+                Section("계정") {
                     HStack(spacing: 14) {
                         Circle()
-                            .fill(Color(hex: "FEE500"))
-                            .frame(width: 48, height: 48)
+                            .fill(NametagPalette.accentSoft)
+                            .frame(width: 44, height: 44)
                             .overlay(
-                                Text((userName?.prefix(1)).map(String.init) ?? "?")
-                                    .font(.title3).fontWeight(.bold)
-                                    .foregroundColor(.black)
+                                Text((userName?.prefix(1)).map(String.init) ?? "N")
+                                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                                    .foregroundStyle(NametagPalette.accentDeep)
                             )
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(userName ?? "비로그인 사용자")
-                                .font(.headline)
-                            Text(isSignedIn ? "Apple로 로그인됨" : "게스트 모드")
+                            Text(userName ?? "로컬 사용 중")
+                                .font(.system(size: 15.5, weight: .semibold))
+                                .foregroundStyle(NametagPalette.inkPrimary)
+                            Text(isSignedIn ? "Apple로 로그인됨" : "로그인 없이 기기 저장")
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(NametagPalette.inkMuted)
                         }
                     }
-                    .padding(.vertical, 6)
-                } header: {
-                    Text("계정")
-                }
+                    .padding(.vertical, 4)
 
-                // ── 앱 정보 ──────────────────────────────
-                Section {
+                    if !isSignedIn {
+                        SignInWithAppleButton(.signIn) { request in
+                            request.requestedScopes = [.fullName, .email]
+                        } onCompletion: { result in
+                            authManager.handleSignIn(result: result)
+                        }
+                        .signInWithAppleButtonStyle(.black)
+                        .frame(height: 46)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    } else {
+                        Button("로그아웃") {
+                            authManager.signOut()
+                        }
+                        .foregroundStyle(NametagPalette.inkSecondary)
+                    }
+                }
+                .listRowBackground(NametagPalette.surface)
+
+                Section("앱 정보") {
                     HStack {
                         Text("버전")
+                            .foregroundStyle(NametagPalette.inkPrimary)
                         Spacer()
-                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
-                            .foregroundColor(.secondary)
+                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                            .foregroundStyle(NametagPalette.inkMuted)
+                            .monospacedDigit()
                     }
-                } header: {
-                    Text("앱 정보")
                 }
+                .listRowBackground(NametagPalette.surface)
 
-                // ── 계정 관리 ─────────────────────────────
                 Section {
-                    if isSignedIn {
-                        Button {
-                            authManager.signOut()
-                        } label: {
-                            Text("로그아웃")
-                                .foregroundColor(.orange)
-                        }
+                    Button(isSignedIn ? "계정 및 데이터 초기화" : "모든 데이터 초기화") {
+                        showResetConfirm = true
                     }
-
-                    Button {
-                        showDeleteConfirm = true
-                    } label: {
-                        Text("계정 삭제")
-                            .foregroundColor(.red)
-                    }
-                } header: {
-                    Text("계정 관리")
-                } footer: {
-                    Text("계정을 삭제하면 카테고리, 변환 기록 등 모든 데이터가 영구적으로 삭제됩니다.")
+                    .foregroundStyle(NametagPalette.rose)
+                }
+                .listRowBackground(NametagPalette.surface)
+            }
+            .scrollContentBackground(.hidden)
+            .background(NametagPalette.canvas.ignoresSafeArea())
+            .navigationTitle("설정")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("닫기") { dismiss() }
+                        .foregroundStyle(NametagPalette.inkPrimary)
                 }
             }
-            .navigationTitle("설정")
-            .alert("계정을 삭제하시겠습니까?", isPresented: $showDeleteConfirm) {
-                Button("삭제", role: .destructive) {
-                    authManager.deleteAccount()
+            .alert("데이터를 초기화할까요?", isPresented: $showResetConfirm) {
+                Button("초기화", role: .destructive) {
+                    authManager.deleteAccount(clearing: store)
                 }
                 Button("취소", role: .cancel) {}
             } message: {
-                Text("카테고리, 변환 기록 등 모든 데이터가 영구적으로 삭제되며 복구할 수 없습니다.")
+                Text("저장된 카테고리와 최근 변환 기록이 초기 상태로 되돌아갑니다.")
             }
         }
     }

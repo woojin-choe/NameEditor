@@ -399,7 +399,8 @@
 				DEVELOPMENT_TEAM = Q3YZ34T6FF;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = nameeditor;
+				INFOPLIST_KEY_CFBundleDisplayName = Nametag;
+				INFOPLIST_KEY_NSContactsUsageDescription = "선택한 연락처의 이름을 지정한 카테고리 형식으로 일괄 변경하기 위해 연락처 접근 권한이 필요합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -433,7 +434,8 @@
 				DEVELOPMENT_TEAM = Q3YZ34T6FF;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = nameeditor;
+				INFOPLIST_KEY_CFBundleDisplayName = Nametag;
+				INFOPLIST_KEY_NSContactsUsageDescription = "선택한 연락처의 이름을 지정한 카테고리 형식으로 일괄 변경하기 위해 연락처 접근 권한이 필요합니다.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

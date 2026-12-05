@@ -11,12 +11,9 @@ struct AddEditCategoryView: View {
 
     let mode: CategoryMode
 
-    @State private var name: String         = ""
-    /// 세그먼트: text[0] + {이름1} + text[1] + {이름2} + text[2] ...
-    /// 항상 nameCount + 1 개
+    @State private var name: String = ""
     @State private var textSegments: [String] = ["", ""]
-    @State private var colorHex: String     = Category.colorPresets[0]
-
+    @State private var colorHex: String = Category.colorPresets[0]
     @FocusState private var focusedSegment: Int?
 
     private var isEditing: Bool {
@@ -36,7 +33,7 @@ struct AddEditCategoryView: View {
 
     private var previewText: String {
         guard !format.isEmpty else { return "" }
-        let samples = ["홍길동", "닉네임", "셋째"]
+        let samples = ["홍길동", "닉네임", "별명"]
         return (0..<nameCount).reduce(format) { f, i in
             f.replacingOccurrences(of: "{이름\(i + 1)}", with: samples[min(i, samples.count - 1)])
         }
@@ -46,141 +43,103 @@ struct AddEditCategoryView: View {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
+    private var selectedColor: Color {
+        Color(hex: colorHex)
+    }
+
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
-                // ── 기본 정보 ───────────────────────────────
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("카테고리 이름")
-                            .font(.caption).fontWeight(.semibold)
-                            .foregroundColor(.secondary)
-                        TextField("예: 23학번, ADA, 경희고", text: $name)
-                    }
-                    .padding(.vertical, 4)
+                Section("기본 정보") {
+                    TextField("카테고리 이름 (예: 광운대 동기)", text: $name)
+                        .font(.system(size: 15.5))
+                        .foregroundStyle(NametagPalette.inkPrimary)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("이름 형식")
-                            .font(.caption).fontWeight(.semibold)
-                            .foregroundColor(.secondary)
-
-                        // ── 세그먼트 빌더 ──────────────────────
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 4) {
                                 ForEach(0..<textSegments.count, id: \.self) { i in
-                                    // 텍스트 세그먼트
                                     TextField(
                                         segmentPlaceholder(index: i),
                                         text: segmentBinding(for: i)
                                     )
                                     .focused($focusedSegment, equals: i)
-                                    .font(.body).fontDesign(.monospaced)
-                                    .frame(minWidth: 52)
+                                    .font(.system(size: 15, design: .monospaced))
+                                    .foregroundStyle(NametagPalette.inkPrimary)
+                                    .frame(minWidth: 48)
                                     .fixedSize()
 
-                                    // 이름 칩 (마지막 세그먼트 뒤엔 없음)
                                     if i < textSegments.count - 1 {
                                         nameChip(index: i + 1)
                                     }
                                 }
 
-                                // 이름 추가 버튼 (최대 3개)
                                 if nameCount < 3 {
                                     Button {
-                                        withAnimation(.spring(response: 0.3)) {
+                                        withAnimation(.spring(response: 0.28)) {
                                             textSegments.append("")
                                         }
                                     } label: {
                                         HStack(spacing: 3) {
                                             Image(systemName: "plus")
-                                                .font(.caption).fontWeight(.bold)
-                                            Text("이름 추가")
-                                                .font(.caption).fontWeight(.semibold)
+                                                .font(.caption.weight(.bold))
+                                            Text("이름")
+                                                .font(.caption.weight(.semibold))
                                         }
-                                        .foregroundColor(.secondary)
+                                        .foregroundStyle(NametagPalette.inkSecondary)
                                         .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color(.systemGray5))
-                                        .cornerRadius(8)
+                                        .frame(height: 30)
+                                        .background(Capsule().fill(Color.white))
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                             .padding(12)
                         }
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(NametagPalette.softField)
+                        )
 
-                        HStack {
-                            Text("노란 칩 앞뒤에 텍스트를 입력하세요")
-                                .font(.caption2).foregroundColor(.secondary)
-                            Spacer()
-                            if nameCount > 1 {
+                        if nameCount > 1 {
+                            HStack {
+                                Spacer()
                                 Button {
-                                    withAnimation(.spring(response: 0.3)) {
+                                    withAnimation(.spring(response: 0.28)) {
                                         textSegments.removeLast()
                                         if focusedSegment == textSegments.count {
                                             focusedSegment = nil
                                         }
                                     }
                                 } label: {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "minus")
-                                            .font(.caption2).fontWeight(.bold)
-                                        Text("이름 제거")
-                                            .font(.caption2).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(.red)
+                                    Text("이름 슬롯 줄이기")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(NametagPalette.rose)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
                     .padding(.vertical, 4)
-                } header: {
-                    Text("기본 정보")
                 }
+                .listRowBackground(NametagPalette.surface)
 
-                // ── 형식 예시 힌트 ──────────────────────────
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(hints, id: \.0) { hint in
-                            HStack(spacing: 8) {
-                                Text(hint.0)
-                                    .font(.caption)
-                                    .fontDesign(.monospaced)
-                                    .foregroundColor(.secondary)
-                                    .frame(width: 180, alignment: .leading)
-                                Text("→")
-                                    .font(.caption).foregroundColor(.secondary)
-                                Text(hint.1)
-                                    .font(.caption).fontWeight(.medium)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text("형식 예시")
-                }
-
-                // ── 미리보기 ────────────────────────────────
                 if !previewText.isEmpty {
-                    Section {
-                        HStack {
-                            Text("미리보기")
-                                .font(.subheadline).foregroundColor(.secondary)
-                            Spacer()
-                            Text(previewText)
-                                .font(.headline).fontWeight(.bold)
-                        }
-                        .padding(.vertical, 4)
-                    } header: {
-                        Text("결과")
+                    Section("미리보기") {
+                        Text(previewText)
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(NametagPalette.inkPrimary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(selectedColor.opacity(0.22))
+                            )
                     }
+                    .listRowBackground(NametagPalette.surface)
                 }
 
-                // ── 색상 선택 ───────────────────────────────
-                Section {
+                Section("파스텔 색상") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 9), spacing: 12) {
                         ForEach(Category.colorPresets, id: \.self) { hex in
                             Circle()
@@ -188,10 +147,10 @@ struct AddEditCategoryView: View {
                                 .frame(width: 30, height: 30)
                                 .overlay(
                                     Circle()
-                                        .stroke(Color.primary, lineWidth: colorHex == hex ? 2.5 : 0)
+                                        .stroke(NametagPalette.inkPrimary.opacity(0.65), lineWidth: colorHex == hex ? 2.5 : 0)
                                         .padding(2)
                                 )
-                                .scaleEffect(colorHex == hex ? 1.15 : 1.0)
+                                .scaleEffect(colorHex == hex ? 1.14 : 1.0)
                                 .onTapGesture {
                                     withAnimation(.spring(response: 0.25)) {
                                         colorHex = hex
@@ -200,21 +159,23 @@ struct AddEditCategoryView: View {
                         }
                     }
                     .padding(.vertical, 6)
-                } header: {
-                    Text("색상")
                 }
+                .listRowBackground(NametagPalette.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(NametagPalette.canvas.ignoresSafeArea())
             .navigationTitle(isEditing ? "카테고리 수정" : "카테고리 추가")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("취소") { dismiss() }
+                        .foregroundStyle(NametagPalette.inkSecondary)
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(isEditing ? "저장" : "추가") { save() }
                         .fontWeight(.semibold)
                         .disabled(!isValid)
-                        .foregroundColor(isValid ? Color(hex: "CC9900") : .secondary)
+                        .foregroundStyle(isValid ? NametagPalette.accentDeep : NametagPalette.inkMuted)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -226,21 +187,18 @@ struct AddEditCategoryView: View {
         }
     }
 
-    // MARK: - Sub Views
-
-    @ViewBuilder
     private func nameChip(index: Int) -> some View {
         Text("{이름\(index)}")
-            .font(.subheadline).fontWeight(.bold)
-            .foregroundColor(.black)
+            .font(.system(size: 13.5, weight: .bold))
+            .foregroundStyle(NametagPalette.inkPrimary)
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color(hex: "FEE500"))
-            .cornerRadius(8)
+            .frame(height: 30)
+            .background(
+                Capsule()
+                    .fill(selectedColor.opacity(0.45))
+            )
             .padding(.horizontal, 2)
     }
-
-    // MARK: - Helpers
 
     private func segmentPlaceholder(index: Int) -> String {
         if index == 0 { return "앞" }
@@ -255,24 +213,15 @@ struct AddEditCategoryView: View {
         )
     }
 
-    private let hints: [(String, String)] = [
-        ("경희고/{이름1}",              "경희고/홍길동"),
-        ("ADA/5기/{이름1}",             "ADA/5기/홍길동"),
-        ("광운대/23학번/{이름1}",       "광운대/23학번/홍길동"),
-        ("{이름1}/{이름2}",             "홍길동/닉네임"),
-        ("ADA/{이름1}(닉:{이름2})",     "ADA/홍길동(닉:길동이)"),
-    ]
-
     private func setupInitialValues() {
         guard case .edit(let cat) = mode else { return }
-        name     = cat.name
+        name = cat.name
         colorHex = cat.colorHex
 
         var segments: [String] = []
         var remaining = cat.format
         var i = 1
 
-        // 신규 {이름1}, {이름2}, ...
         while true {
             let token = "{이름\(i)}"
             if let range = remaining.range(of: token) {
@@ -282,7 +231,6 @@ struct AddEditCategoryView: View {
             } else { break }
         }
 
-        // 레거시 {이름}
         if segments.isEmpty, let range = remaining.range(of: "{이름}") {
             segments.append(String(remaining[remaining.startIndex..<range.lowerBound]))
             remaining = String(remaining[range.upperBound...])
@@ -293,7 +241,7 @@ struct AddEditCategoryView: View {
     }
 
     private func save() {
-        let trimmedName   = name.trimmingCharacters(in: .whitespaces)
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let trimmedFormat = format.trimmingCharacters(in: .whitespaces)
 
         switch mode {
@@ -301,8 +249,8 @@ struct AddEditCategoryView: View {
             store.add(Category(name: trimmedName, format: trimmedFormat, colorHex: colorHex))
         case .edit(let existing):
             var updated = existing
-            updated.name     = trimmedName
-            updated.format   = trimmedFormat
+            updated.name = trimmedName
+            updated.format = trimmedFormat
             updated.colorHex = colorHex
             store.update(updated)
         }

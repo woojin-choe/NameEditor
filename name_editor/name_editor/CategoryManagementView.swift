@@ -2,16 +2,31 @@ import SwiftUI
 
 struct CategoryManagementView: View {
     @EnvironmentObject var store: CategoryStore
-    @State private var showAddSheet  = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var showAddSheet = false
     @State private var editingCategory: Category? = nil
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if store.categories.isEmpty {
-                    EmptyStateView {
-                        showAddSheet = true
+                    VStack(spacing: 14) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 30, weight: .light))
+                            .foregroundStyle(NametagPalette.inkMuted)
+                        Button {
+                            showAddSheet = true
+                        } label: {
+                            Text("카테고리 추가")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(NametagPalette.inkPrimary)
+                                .padding(.horizontal, 20)
+                                .frame(height: 42)
+                                .background(Capsule().fill(NametagPalette.accentSoft))
+                        }
+                        .buttonStyle(.plain)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
                         ForEach(store.categories) { cat in
@@ -20,8 +35,8 @@ struct CategoryManagementView: View {
                                 .onTapGesture {
                                     editingCategory = cat
                                 }
-                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                                .listRowBackground(Color(.systemBackground))
+                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                                .listRowBackground(NametagPalette.surface)
                         }
                         .onDelete { offsets in
                             store.delete(at: offsets)
@@ -30,34 +45,44 @@ struct CategoryManagementView: View {
                             store.categories.move(fromOffsets: from, toOffset: to)
                         }
                     }
+                    .scrollContentBackground(.hidden)
                     .listStyle(.insetGrouped)
                 }
             }
-            .navigationTitle("카테고리 관리")
+            .background(NametagPalette.canvas.ignoresSafeArea())
+            .navigationTitle("카테고리")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    EditButton()
+                ToolbarItem(placement: .topBarLeading) {
+                    if !store.categories.isEmpty {
+                        EditButton()
+                            .foregroundStyle(NametagPalette.inkSecondary)
+                    }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         showAddSheet = true
                     } label: {
                         Image(systemName: "plus")
                             .fontWeight(.semibold)
+                            .foregroundStyle(NametagPalette.inkPrimary)
                     }
+
+                    Button("닫기") { dismiss() }
+                        .foregroundStyle(NametagPalette.inkSecondary)
                 }
             }
         }
         .sheet(isPresented: $showAddSheet) {
             AddEditCategoryView(mode: .add)
+                .environmentObject(store)
         }
         .sheet(item: $editingCategory) { cat in
             AddEditCategoryView(mode: .edit(cat))
+                .environmentObject(store)
         }
     }
 }
-
-// MARK: - CategoryRow
 
 struct CategoryRow: View {
     let category: Category
@@ -70,47 +95,20 @@ struct CategoryRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(category.name)
-                    .font(.body).fontWeight(.semibold)
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(NametagPalette.inkPrimary)
                 Text(category.format)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fontDesign(.monospaced)
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .foregroundStyle(NametagPalette.inkMuted)
             }
 
             Spacer()
 
             Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundColor(Color(.systemGray3))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(NametagPalette.inkMuted.opacity(0.6))
         }
         .padding(.vertical, 4)
-    }
-}
-
-// MARK: - EmptyStateView
-
-struct EmptyStateView: View {
-    let onAdd: () -> Void
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "folder.badge.plus")
-                .font(.system(size: 50))
-                .foregroundColor(Color(.systemGray3))
-            Text("카테고리가 없어요")
-                .font(.headline)
-            Text("+ 버튼을 눌러 카테고리를 추가해보세요")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            Button("카테고리 추가하기", action: onAdd)
-                .font(.subheadline).fontWeight(.semibold)
-                .foregroundColor(.black)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(Color(hex: "FEE500"))
-                .cornerRadius(12)
-        }
-        .padding()
     }
 }
 
